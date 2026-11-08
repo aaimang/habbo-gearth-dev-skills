@@ -1,13 +1,13 @@
 ---
 name: habbo-gearth
-description: Build, modify, debug, test and publish G-Earth extensions for Habbo (G-Python, G-Node, Java, G-Rust, xabbo), and read or write Habbo packets. Covers the extension protocol, packet names vs ids (Sulek), HabboPackets layouts and the live AIR client's drift from them, packet safety / Developer mode, threading rules, in-client bubbles and popups, installing via command.txt, the macOS .DS_Store crash, G-ExtensionStore submission rules, and reusable templates, scripts and prompts. Use whenever a task mentions G-Earth, G-Python, g_python, HPacket, Habbo packets, headers, packet layouts or hex dumps, intercepting/blocking/injecting packets, send_to_client, NotificationDialog, a popup or notification in the client, a Habbo bot, Sulek, HabboPackets, G-ExtensionStore, extension.json, or a chat bot or room helper running through G-Earth, even if the user only says "my Habbo extension" or "the packet doesn't parse". For room variables over REST (the official WIRED Web API), use habbo-wired-api instead.
+description: Build, debug, test and publish G-Earth extensions for Habbo (G-Python, G-Node, Java, G-Rust, xabbo) and read or write Habbo packets. Covers the extension protocol, packet names vs ids (Sulek), HabboPackets layouts and the live AIR client's drift from them, packet safety / Developer mode, threading rules, in-client bubbles and popups, installing via command.txt, extensions that won't start on macOS (PATH, JAVA_HOME, JavaFX, Node), the .DS_Store crash, G-ExtensionStore submission rules, templates, scripts and prompts. Use whenever a task mentions G-Earth, G-Python, g_python, HPacket, Habbo packets, packet layouts or hex dumps, intercepting/blocking/injecting packets, send_to_client, NotificationDialog, a popup or notification in the client, a Habbo bot, Sulek, HabboPackets, G-ExtensionStore, extension.json, or a chat bot or room helper running through G-Earth, even if the user only says "my Habbo extension". For room variables over REST (the official WIRED Web API), use habbo-wired-api instead.
 license: MIT
 compatibility: Agent Skills format (agentskills.io), e.g. Claude Code, Codex, Gemini CLI, Cursor. Scripts need Python 3.9+; G-Python development needs uv; packet lookups need network access (cached 7 days).
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   release: V1
-  updated: "2026-10-19"
-  verified-against: "G-Earth 1.5.4 (G-Realm moon), g-python 0.1.6, Habbo AIR MAC63 2026-10 builds, HabboPackets 2026-09, G-ExtensionStore repo/1.5.3"
+  updated: "2026-11-09"
+  verified-against: "G-Earth 1.5.4 (G-Realm moon), g-python 0.1.6, Habbo AIR MAC63 2026-10 builds, Java 21 / JavaFX 21 bundled runtime, Node 26, HabboPackets 2026-09, G-ExtensionStore repo/1.5.3"
 ---
 
 # Habbo G-Earth extensions (V1)
@@ -73,7 +73,10 @@ headers it hasn't seen yet unless Developer mode is on.
    (G-Earth console) what's missing, and what to do about packet safety.
 7. Rate-limit: pace bubbles (~1.5 s), honour `FloodControl` / `RemainingMutePeriod`, cap
    queues, per-user cooldowns, budgets for paid APIs. Gate before spending.
-8. Exit when the G-Earth socket closes. Rebuild state on each `connection_start`.
+8. Exit when the G-Earth socket closes, with `os._exit` after flushing logs (G-Python's
+   threads keep the process alive otherwise). Rebuild state on each `connection_start`,
+   but send nothing from it: it fires during the login handshake (wait for `UserObject`,
+   `Users` or a user action).
 9. Use absolute paths in `command.txt` (G-Earth gives no shell PATH/env) and the
    project's own venv. Pin `g-python==0.1.6`.
 10. Test without Habbo first: unit tests from bytes, fake Extension, then
@@ -119,7 +122,9 @@ headers it hasn't seen yet unless Developer mode is on.
 Follow the triage tree in `references/bugs-and-workarounds.md` section 1 (window opens?
 listed? hotel connected? intercepts fire? sends arrive?). Read the extension's log file
 and `logs/bad-packets/` directly rather than asking the user to paste. macOS G-Earth log:
-`~/Library/Logs/G-Earth/app.log`.
+`~/Library/Logs/G-Earth/app.log` (filter out `G-MemZ:` lines before showing or sharing
+it: they hold the session's RC4 table). An extension that won't start, or any Java /
+Node / Python launch problem on macOS: `references/launch-troubleshooting.md`.
 
 ### D. The client updated and parsing broke
 1. Get the hotel version from the extension log (`connection_info["hotel_version"]`).
@@ -172,7 +177,8 @@ Data is cached in `~/.cache/habbo-gearth/` for 7 days (`--refresh` to re-downloa
 | `references/packets.md` | wire format, the three notations (the `b` clash), source trust levels, the 5-step verification, chat/room/avatar packets, `Users`/`UserUpdate` live layouts, value tables |
 | `references/gpython.md` | G-Python API, threading model, proven architecture, traps and fixes, minimal example |
 | `references/client-ui.md` | showing bubbles, popups and other windows in the client: what's possible, live results with screenshots, images, rules |
-| `references/bugs-and-workarounds.md` | any symptom: triage tree + ~45 real failures with causes and fixes |
+| `references/bugs-and-workarounds.md` | any symptom: triage tree + ~50 real failures with causes and fixes |
+| `references/launch-troubleshooting.md` | an extension (any language) not listed or dying on macOS: what G-Earth's launch environment is, Java / Node / Python fixes, G-Earth log lines, safe `command.txt` edits |
 | `references/testing-and-release.md` | test layers, fixtures, fake_gearth usage, live checklist, CI, SemVer, update delivery |
 | `references/extension-store.md` | publishing: rules, folder, every `extension.json` field, Python packaging, PR flow |
 | `references/frameworks.md` | choosing G-Python vs Java vs G-Node vs xabbo vs G-Rust |

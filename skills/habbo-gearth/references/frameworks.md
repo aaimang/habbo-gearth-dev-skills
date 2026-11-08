@@ -20,6 +20,14 @@ Related tools: **G-Wiredfy** (https://github.com/at15four2020/G-Wiredfy, Node, 2
 WIRED-like scripting on G-Earth; **xabbo scripter** (https://github.com/xabbo/scripter);
 **G-Mem** (RC4 key extractors for Flash, 2022).
 
+## Native (Java) in brief
+
+The API classes ship inside the app: on macOS
+`/Applications/G-Earth.app/Contents/Resources/Java/libs/G-Earth-Api-<version>.jar` (not
+`G-Earth-runnable.jar`); compile against that jar. `initExtension()` must be `public`.
+How G-Earth picks the Java to run a jar, and the JavaFX flags newer Javas need, are in
+`launch-troubleshooting.md`.
+
 ## G-Rust in brief
 
 Crate `g-rust` 0.0.1-beta.8 (beta). Shape: `Extension<Globals>::new()`, set

@@ -157,6 +157,11 @@ public source. Parse defensively: try the live tail, then the documented one; if
 still doesn't fit, scan forward to the next plausible header (sane name/motto/figure
 strings, direction 0-7, type 1-4) rather than losing everyone after the bad entry.
 
+**Rewriting `Users`:** G-Earth's Java `HEntity` (like other documented-layout writers)
+drops the extra int, so a rebuilt packet loses 4 bytes per player and the client drops
+users. Copy the original bytes and swap only the strings you change (name, figure,
+motto, gender); with no changes the output must equal the input byte for byte.
+
 ## 8. `UserUpdate` and its status string
 
 Wire layout per entry (live AIR, 2026-10):

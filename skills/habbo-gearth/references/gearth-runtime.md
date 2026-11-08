@@ -111,6 +111,12 @@ it with `extension/` as the working directory:
 - Absolute paths in `command.txt`: apps started by G-Earth don't get your shell's `PATH`
   or environment, so `python`, `uv`, env vars from `.zshrc` are not there. Point at the
   project's virtualenv Python and pass `--project-dir` so the extension finds its config.
+- What an extension *does* get on macOS (checked on a live process, 2026-11): the Finder
+  `PATH` `/usr/bin:/bin:/usr/sbin:/sbin` and `JAVA_HOME` set to G-Earth's bundled runtime
+  (`/Applications/G-Earth.app/Contents/PlugIns/jre.jre/Contents/Home`, Java 21 with
+  JavaFX), so a bare `java` runs that. Judge a launch command from the live process
+  (`ps eww -p <pid>`, `lsof -p <pid>`), never from your own shell. More in
+  `launch-troubleshooting.md`.
 - The cookie is single-use. **An extension can't relaunch itself**; after an update the
   user restarts G-Earth.
 - The store's "Installed" tab ignores folder names without `_`.
@@ -141,7 +147,9 @@ return isPacketSendingAllowed(direction, packet) && (developerMode || isPacketSe
   extension restarts.
 - **Unsafe sends are silently dropped** (G-Earth logs "attempted to send an unsafe packet,
   but had no permission"). Nothing reaches the hotel; the extension isn't told.
-- **Developer mode** (Extra tab) disables the check. G-Earth warns it can get accounts
+- **Developer mode** (Extra tab) disables the check. It is saved as `develop_mode` in
+  G-Earth's `cache.json` (macOS: `~/Library/Caches/G-Earth/cache.json`), which tells you
+  whether a send could have reached the hotel. G-Earth warns it can get accounts
   banned; that's about sending wrong ids, which names avoid, but repeat the warning.
 - **Expressions don't bypass it**: `{out:Dance}{i:1}` resolves to the same header id.
 - Practical guidance for users: turn on Developer mode, or do each action once by hand
@@ -203,4 +211,9 @@ HabboPackets and G-Python's `read()` use other letters; see packets.md.
 5. **Room state after an extension restart:** the extension missed the room-entry packets.
    `GetHeightMap` no longer exists in AIR builds, so there's no "resend room" request;
    either ask the user to re-enter, or remember the room id and send
-   `GetGuestRoom(roomId, 0, 1)` (same as clicking it in the navigator).
+   `GetGuestRoom(roomId, 0, 1)` (same as clicking it in the navigator). Only after a
+   mid-session restart: during a fresh login the client loads the room itself.
+6. **`connection_start` comes during the login handshake.** Send nothing from it. A send
+   there (e.g. `InfoRetrieve`) made a 2026-10 AIR build stall at ~60% and log out. Wait
+   for an incoming session packet (`UserObject`, `Users`, `RoomReady`) or a user action
+   first (bugs-and-workarounds.md 3.10).

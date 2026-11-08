@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import logging
 import logging.handlers
+import os
 import signal
 import sys
 import threading
@@ -132,5 +133,25 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def exit_now(code: int) -> None:
+    """Flush logs and end the process, even if other threads are still running.
+
+    g-python 0.1.6 starts non-daemon threads, so a plain ``sys.exit`` can log "bye" and
+    then leave the process running after G-Earth closes (one more copy per restart).
+    """
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+    logging.shutdown()
+    os._exit(code)
+
+
+def run() -> None:
+    """Console-script entry: run :func:`main`, then always exit the process."""
+    exit_now(main())
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    run()

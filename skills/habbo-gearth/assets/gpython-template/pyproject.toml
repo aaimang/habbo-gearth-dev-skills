@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-__DIST__ = "__PKG__.__main__:main"
+__DIST__ = "__PKG__.__main__:run"
 
 [dependency-groups]
 dev = [

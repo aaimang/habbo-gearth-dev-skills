@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.2.0, 2026-11-09
+
+- New `references/launch-troubleshooting.md`: why an extension (Python, Node or Java)
+  won't start on macOS. G-Earth's launch environment (Finder `PATH`, `JAVA_HOME` set to
+  its bundled Java 21 with JavaFX, so a bare `java` works), a triage order, a safe
+  `command.txt` editor, Node helper-jar failures and removed Node flags, Java 8 / JavaFX
+  jars (`No Java 1.8`, `NoClassDefFoundError`, `--add-opens`), G-Earth log lines, and
+  when to recheck paths. Never share `G-MemZ:` log lines (RC4 table).
+- Template: `__main__.exit_now()` ends the process with `os._exit` after flushing logs,
+  because g-python 0.1.6's non-daemon threads could keep it running after G-Earth
+  closed. `python -m` and the console script (now `run`) both use it; `tests/test_main.py`.
+- `bugs-and-workarounds.md`: 2.6 (process never exits), 3.10 (sending during the login
+  handshake stalls the client and logs out), 4.10 (rewriting `Users` through `HEntity`
+  drops players), 8.6-8.8 (Tk 9 font sizes, tooltips, no Tkinter in Homebrew Pythons),
+  Tk 9 Dock icon in 8.2, moved project folders in 2.2, and a triage branch.
+- `gearth-runtime.md`: the macOS launch environment, where Developer mode is stored,
+  lifecycle rule 6 (send nothing from `connection_start`), `GetGuestRoom` only after a
+  mid-session restart.
+- `packets.md`: rewrite `Users` by copying bytes. `frameworks.md`: where the Java API jar
+  lives, `initExtension()` must be public.
+- `SKILL.md`: rule 8 (hard exit, no sends on connect), debug workflow points to the new
+  reference, description and reference map.
+
 ## 1.1.0, 2026-10-19
 
 - New `references/client-ui.md`: showing UI inside the client from an extension. What

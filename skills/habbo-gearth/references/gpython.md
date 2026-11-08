@@ -156,6 +156,7 @@ Proven details:
 | `htools.RoomUsers` sends `GetHeightMap` | packet no longer exists in AIR | track users yourself from `Users` / `UserRemove`; rejoin with `GetGuestRoom(id, 0, 1)` |
 | `hparsers` (`HEntity`, `HUserUpdate`) | documented layouts + Latin-1; break on live drift | own parsers with layout variants |
 | Sending before `connection_start`, or an unknown name | dropped with a line on stderr only (`Could not send incomplete packet`); `send_to_server` and `send_to_client` never raise and return None (the internal `__send` returns False, the public methods drop it) | queue until connected; check the name in `ext.packet_infos[direction]` before each send; drop the queue on `connection_end`. For client windows, fall back to `write_to_console` (`client-ui.md` section 8) |
+| Non-daemon threads | after G-Earth closes, the process can log its last line and keep running (one more copy per restart) | end with `logging.shutdown()` then `os._exit(code)` (template `exit_now()`) |
 | `send_to_server("{expr}")` | round trip to G-Earth to convert | build `HPacket` locally |
 
 ## 7. A minimal correct extension
