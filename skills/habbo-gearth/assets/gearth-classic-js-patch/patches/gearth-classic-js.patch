@@ -1,0 +1,627 @@
+diff --git a/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/http/NitroHttpProxyIntercept.java b/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/http/NitroHttpProxyIntercept.java
+index 7ce1cd4..2e67fd1 100644
+--- a/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/http/NitroHttpProxyIntercept.java
++++ b/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/http/NitroHttpProxyIntercept.java
+@@ -10,6 +10,8 @@ import gearth.app.protocol.connection.proxy.nitro.websocket.NitroWebsocketCallba
+ import gearth.app.protocol.connection.proxy.nitro.websocket.NitroWebsocketProxy;
+ import gearth.app.services.nitro.NitroHotel;
+ import gearth.app.services.nitro.NitroHotelManager;
++import gearth.app.services.nitro.hotels.HabboClassicJs;
++import io.netty.handler.codec.http.HttpHeaderNames;
+ import io.netty.buffer.ByteBuf;
+ import io.netty.buffer.ByteBufUtil;
+ import io.netty.channel.Channel;
+@@ -93,8 +95,32 @@ public class NitroHttpProxyIntercept extends HttpProxyInterceptInitializer {
+                 return httpResponse.status().code() == 200;
+             }
+ 
++            @Override
++            public void beforeRequest(Channel clientChannel, HttpRequest httpRequest, HttpProxyInterceptPipeline pipeline) throws Exception {
++                // Local patch: ask for the full launcher script, so it can be patched (no 304).
++                if (HabboClassicJs.isLauncherScript(pipeline.getRequestProto().getHost(), httpRequest.uri())) {
++                    httpRequest.headers().remove(HttpHeaderNames.IF_NONE_MATCH);
++                    httpRequest.headers().remove(HttpHeaderNames.IF_MODIFIED_SINCE);
++                }
++                super.beforeRequest(clientChannel, httpRequest, pipeline);
++            }
++
+             @Override
+             public void handleResponse(HttpRequest httpRequest, FullHttpResponse httpResponse, HttpProxyInterceptPipeline pipeline) {
++                // Local patch: add the RC4 sync hook to the Habbo Classic HTML5 launcher.
++                if (HabboClassicJs.isLauncherScript(pipeline.getRequestProto().getHost(), httpRequest.uri())) {
++                    final byte[] patched = HabboClassicJs.patchLauncher(ByteBufUtil.getBytes(httpResponse.content()));
++                    if (patched != null) {
++                        httpResponse.content().clear().writeBytes(patched);
++                        httpResponse.headers().remove(HttpHeaderNames.TRANSFER_ENCODING);
++                        httpResponse.headers().remove(HttpHeaderNames.CONTENT_ENCODING);
++                        httpResponse.headers().remove(HttpHeaderNames.ETAG);
++                        httpResponse.headers().remove(HttpHeaderNames.LAST_MODIFIED);
++                        httpResponse.headers().set(HttpHeaderNames.CACHE_CONTROL, "no-store");
++                        httpResponse.headers().set(HttpHeaderNames.CONTENT_LENGTH, patched.length);
++                    }
++                }
++
+                 final byte[] data = ByteBufUtil.getBytes(httpResponse.content());
+ 
+                 String uriPath = httpRequest.uri();
+@@ -110,9 +136,15 @@ public class NitroHttpProxyIntercept extends HttpProxyInterceptInitializer {
+         });
+ 
+         pipeline.addLast(new HttpProxyIntercept() {
++            // Local patch: this intercept exists once per browser connection. Remember the upstream
++            // handshake here and report it only when this connection is the game. Before, any
++            // websocket (for example a streaming site) set the handler's isHandshakeComplete flag,
++            // so the game's first packets were sent before its own upstream handshake and were lost.
++            private boolean upstreamHandshakeDone;
++
+             @Override
+             public void onWebsocketHandshakeCompleted(HttpProxyInterceptPipeline pipeline) {
+-                callback.onHandshakeComplete();
++                upstreamHandshakeDone = true;
+             }
+ 
+             @Override
+@@ -161,6 +193,10 @@ public class NitroHttpProxyIntercept extends HttpProxyInterceptInitializer {
+                     pipeline.addLast(new NitroWebsocketProxy(callback));
+ 
+                     callback.onConnected(websocketUrl, clientChannel, proxyChannel);
++                    if (upstreamHandshakeDone) {
++                        // Otherwise NitroWebsocketProxy reports it when the handshake completes.
++                        callback.onHandshakeComplete();
++                    }
+                     callback.onClientMessage(getBinaryData((BinaryWebSocketFrame) webSocketFrame));
+                 } catch (Exception e) {
+                     log.error("Failed to read initial binary websocket frame", e);
+diff --git a/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/os/macos/NitroMacOS.java b/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/os/macos/NitroMacOS.java
+index 10a4028..10f71af 100644
+--- a/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/os/macos/NitroMacOS.java
++++ b/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/os/macos/NitroMacOS.java
+@@ -15,7 +15,10 @@ import java.nio.file.Path;
+ import java.security.cert.Certificate;
+ import java.security.cert.CertificateException;
+ import java.security.cert.CertificateFactory;
++import java.util.ArrayList;
+ import java.util.Collection;
++import java.util.List;
++import java.util.concurrent.TimeUnit;
+ 
+ public class NitroMacOS implements NitroOsFunctions {
+ 
+@@ -109,9 +112,115 @@ public class NitroMacOS implements NitroOsFunctions {
+             return false;
+         }
+         proxyLease = helper.acquireProxy(port);
++        if (proxyLease != null) {
++            addHabboBypass(port);
++        }
+         return proxyLease != null;
+     }
+ 
++    // ---- Local patch: keep the official Habbo websites out of the proxy ----
++    //
++    // The G-Earth proxy hangs on HTTPS servers that answer http/1.1 (www.habbo.*). The game
++    // websocket (game-*.habbo.*) and the launcher script (images.habbo.com) still go through it.
++    // The bypass list itself is fixed in the root helper, so add the sites with networksetup
++    // (no admin rights needed) on every network service that now uses this proxy.
++
++    private static final List<String> HABBO_BYPASS = List.of(
++            "www.habbo.com", "www.habbo.com.br", "www.habbo.com.tr", "www.habbo.de", "www.habbo.es",
++            "www.habbo.fi", "www.habbo.fr", "www.habbo.it", "www.habbo.nl");
++    private static final String NETWORKSETUP = "/usr/sbin/networksetup";
++
++    private static void addHabboBypass(int port) {
++        final Thread thread = new Thread(() -> {
++            try {
++                // The helper may still be writing the settings: wait for our proxy, then check
++                // once more a little later in case the bypass list was rewritten.
++                for (int attempt = 0; attempt < 20; attempt++) {
++                    if (applyHabboBypass(port) > 0) {
++                        Thread.sleep(1500);
++                        applyHabboBypass(port);
++                        return;
++                    }
++                    Thread.sleep(250);
++                }
++                LOG.warn("No network service uses the G-Earth proxy on port {}; add www.habbo.com to the "
++                        + "proxy bypass list by hand", port);
++            } catch (InterruptedException e) {
++                Thread.currentThread().interrupt();
++            } catch (Exception e) {
++                LOG.error("Failed to add the Habbo websites to the proxy bypass list", e);
++            }
++        }, "habbo-proxy-bypass");
++        thread.setDaemon(true);
++        thread.start();
++    }
++
++    /** @return the number of network services that use the proxy on this port */
++    private static int applyHabboBypass(int port) throws IOException, InterruptedException {
++        int matched = 0;
++        for (String service : networkServices()) {
++            if (!usesProxy(service, port)) {
++                continue;
++            }
++            matched++;
++            final List<String> current = bypassDomains(service);
++            final List<String> wanted = new ArrayList<>(current);
++            for (String domain : HABBO_BYPASS) {
++                if (!wanted.contains(domain)) {
++                    wanted.add(domain);
++                }
++            }
++            if (wanted.size() != current.size()) {
++                final List<String> command = new ArrayList<>(List.of(NETWORKSETUP, "-setproxybypassdomains", service));
++                command.addAll(wanted);
++                run(command);
++                LOG.info("Added the Habbo websites to the proxy bypass list of \"{}\"", service);
++            }
++        }
++        return matched;
++    }
++
++    private static List<String> networkServices() throws IOException, InterruptedException {
++        final List<String> services = new ArrayList<>();
++        final String[] lines = run(List.of(NETWORKSETUP, "-listallnetworkservices")).split("\n");
++        for (int i = 1; i < lines.length; i++) { // line 0 explains the asterisk
++            final String line = lines[i].trim();
++            if (!line.isEmpty() && !line.startsWith("*")) {
++                services.add(line);
++            }
++        }
++        return services;
++    }
++
++    private static boolean usesProxy(String service, int port) throws IOException, InterruptedException {
++        final String out = run(List.of(NETWORKSETUP, "-getsecurewebproxy", service));
++        return out.contains("Enabled: Yes") && out.contains("Server: 127.0.0.1") && out.contains("Port: " + port + "\n");
++    }
++
++    private static List<String> bypassDomains(String service) throws IOException, InterruptedException {
++        final String out = run(List.of(NETWORKSETUP, "-getproxybypassdomains", service));
++        final List<String> domains = new ArrayList<>();
++        if (out.contains("There aren't any bypass domains")) {
++            return domains;
++        }
++        for (String line : out.split("\n")) {
++            if (!line.isBlank()) {
++                domains.add(line.trim());
++            }
++        }
++        return domains;
++    }
++
++    private static String run(List<String> command) throws IOException, InterruptedException {
++        final Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
++        final byte[] out = process.getInputStream().readAllBytes();
++        if (!process.waitFor(10, TimeUnit.SECONDS)) {
++            process.destroyForcibly();
++            throw new IOException("Timed out: " + String.join(" ", command));
++        }
++        return new String(out, StandardCharsets.UTF_8);
++    }
++
+     @Override
+     public synchronized boolean unregisterSystemProxy() {
+         if (proxyLease == null) {
+diff --git a/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/websocket/NitroWebsocketHandler.java b/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/websocket/NitroWebsocketHandler.java
+index 3699715..0233cf9 100644
+--- a/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/websocket/NitroWebsocketHandler.java
++++ b/G-Earth/src/main/java/gearth/app/protocol/connection/proxy/nitro/websocket/NitroWebsocketHandler.java
+@@ -15,11 +15,13 @@ import gearth.app.protocol.packethandler.nitro.NitroPacketHandler;
+ import gearth.app.services.nitro.NitroHotel;
+ import gearth.app.services.nitro.NitroHotelManager;
+ import gearth.app.services.nitro.NitroPacketModifier;
++import gearth.app.services.nitro.hotels.HabboClassicJs;
+ import io.netty.channel.Channel;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+ 
+ import java.io.IOException;
++import java.net.URI;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ 
+ public class NitroWebsocketHandler implements NitroWebsocketCallback, StateChangeListener {
+@@ -86,7 +88,24 @@ public class NitroWebsocketHandler implements NitroWebsocketCallback, StateChang
+         this.serverSessionProvider.setSession(serverSession);
+ 
+         // Setup proxy.
+-        final HProxy proxy = new HProxy(HClient.NITRO, "", "", -1, -1, "");
++        // Local patch: for the official Habbo HTML5 client, report the real game host and port
++        // (for example game-us.habbo.com:30001) like Flash does. Extensions such as G-Presets and
++        // Robosort read the hotel code from the host (substring 5..7) and crash on "".
++        String host = "";
++        int port = -1;
++        if (nitroHotel instanceof HabboClassicJs) {
++            try {
++                final URI uri = URI.create(normalizedWebsocketUrl);
++                if (uri.getHost() != null) {
++                    host = uri.getHost();
++                    port = uri.getPort();
++                }
++            } catch (IllegalArgumentException e) {
++                logger.warn("Could not read the host of {}", normalizedWebsocketUrl, e);
++            }
++        }
++
++        final HProxy proxy = new HProxy(HClient.NITRO, host, host, port, port, host);
+ 
+         proxy.verifyProxy(
+                 this.clientPacketHandler,
+diff --git a/G-Earth/src/main/java/gearth/app/services/nitro/NitroHotelManager.java b/G-Earth/src/main/java/gearth/app/services/nitro/NitroHotelManager.java
+index 4c82a41..dc58907 100644
+--- a/G-Earth/src/main/java/gearth/app/services/nitro/NitroHotelManager.java
++++ b/G-Earth/src/main/java/gearth/app/services/nitro/NitroHotelManager.java
+@@ -2,6 +2,7 @@ package gearth.app.services.nitro;
+ 
+ import gearth.app.services.nitro.hotels.ConfiguredNitroHotel;
+ import gearth.app.services.nitro.hotels.HabboCity;
++import gearth.app.services.nitro.hotels.HabboClassicJs;
+ import gearth.app.services.nitro.hotels.HabboSK;
+ import gearth.app.services.nitro.hotels.Hartico;
+ import gearth.app.services.nitro.hotels.HubbeBiz;
+@@ -18,6 +19,8 @@ public class NitroHotelManager {
+     public NitroHotelManager() {
+         this.hotels = new ArrayList<>();
+         this.hotels.addAll(ConfiguredNitroHotel.load());
++        // Local patch: official Habbo Classic HTML5 client (RC4 sync through the patched launcher).
++        this.hotels.add(new HabboClassicJs());
+         this.hotels.add(new HabboCity());
+         this.hotels.add(new Hartico());
+         this.hotels.add(new HabboSK());
+diff --git a/G-Earth/src/main/java/gearth/app/services/nitro/hotels/HabboClassicJs.java b/G-Earth/src/main/java/gearth/app/services/nitro/hotels/HabboClassicJs.java
+new file mode 100644
+index 0000000..64b987d
+--- /dev/null
++++ b/G-Earth/src/main/java/gearth/app/services/nitro/hotels/HabboClassicJs.java
+@@ -0,0 +1,351 @@
++package gearth.app.services.nitro.hotels;
++
++import gearth.app.protocol.connection.proxy.nitro.NitroPacketEvent;
++import gearth.app.protocol.crypto.RC4;
++import gearth.app.services.nitro.NitroHotel;
++import gearth.app.services.nitro.NitroPacketModifier;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++
++import java.io.ByteArrayOutputStream;
++import java.nio.ByteBuffer;
++import java.nio.charset.StandardCharsets;
++import java.security.SecureRandom;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.HexFormat;
++import java.util.Locale;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++/**
++ * Local patch: official Habbo Classic HTML5 client ("classic-js", wss://game-*.habbo.*:30001/websocket).
++ *
++ * <p>The client does a Diffie-Hellman handshake and then encrypts both directions with RC4. G-Earth
++ * cannot see the key, so the proxy rewrites HabboAirLauncher.browser.js: when the client calls
++ * {@code setEncryption(out, in)} it first sends its fresh RC4 S-boxes (i = j = 0) in one binary
++ * "control" frame: {@code "GEARTH_CLJS_RC4\0" + 32-byte session token + flags + 256 (+256) bytes}.
++ * The modifier drops that frame and keeps separate read and write RC4 copies per direction, so
++ * blocked or injected packets do not break either keystream.
++ *
++ * <p>Idea from Tear1338/G-Earth-Rust (MIT, src/classic_js.rs); this is an independent Java version.
++ */
++public class HabboClassicJs extends NitroHotel {
++
++    private static final Logger LOG = LoggerFactory.getLogger(HabboClassicJs.class);
++
++    private static final Pattern WEBSOCKET_URL =
++            Pattern.compile("^wss://game-[a-z0-9-]+\\.habbo\\.(com|com\\.br|com\\.tr|de|es|fi|fr|it|nl)(:\\d+)?/websocket(/.*)?$");
++    private static final Pattern SET_ENCRYPTION =
++            Pattern.compile("setEncryption\\(([A-Za-z_$][\\w$]*),([A-Za-z_$][\\w$]*)\\)\\{");
++
++    static final byte[] CONTROL_MAGIC = "GEARTH_CLJS_RC4\0".getBytes(StandardCharsets.US_ASCII);
++    static final int CONTROL_HEADER_LEN = 16 + 32 + 1;
++    private static final int MIN_RSA_HEX_LEN = 128;
++
++    /** Per-process token; only frames that carry it are treated as control frames. */
++    static final byte[] TOKEN = new byte[32];
++
++    static {
++        new SecureRandom().nextBytes(TOKEN);
++    }
++
++    public HabboClassicJs() {
++        super("Habbo Classic HTML5", Collections.emptyList(), Collections.emptyList());
++    }
++
++    @Override
++    public boolean hasWebsocket(String websocketUrl) {
++        return websocketUrl != null && WEBSOCKET_URL.matcher(websocketUrl.toLowerCase(Locale.ROOT)).matches();
++    }
++
++    @Override
++    public NitroPacketModifier createPacketModifier(String websocketUrl) {
++        return new ClassicJsModifier();
++    }
++
++    @Override
++    protected void loadAsset(String host, String uri, byte[] data) {
++    }
++
++    /** Returns true for images.habbo.com/.../classic-js/.../HabboAirLauncher.browser.js. */
++    public static boolean isLauncherScript(String host, String uri) {
++        if (host == null || uri == null || !host.equalsIgnoreCase("images.habbo.com")) {
++            return false;
++        }
++        final int query = uri.indexOf('?');
++        final String path = query >= 0 ? uri.substring(0, query) : uri;
++        return path.contains("/habbo-clients/classic-js/") && path.endsWith("/HabboAirLauncher.browser.js");
++    }
++
++    /**
++     * Adds the S-box sync hook to the launcher script.
++     *
++     * @return the patched script, or null when the setEncryption marker is missing or not unique.
++     */
++    public static byte[] patchLauncher(byte[] script) {
++        final String source = new String(script, StandardCharsets.UTF_8);
++        final Matcher matcher = SET_ENCRYPTION.matcher(source);
++        if (!matcher.find()) {
++            LOG.warn("Classic HTML5: setEncryption(a,b){ not found, launcher not patched");
++            return null;
++        }
++        final int insertAt = matcher.end();
++        final String outCipher = matcher.group(1);
++        final String inCipher = matcher.group(2);
++        if (matcher.find()) {
++            LOG.warn("Classic HTML5: setEncryption(a,b){ found more than once, launcher not patched");
++            return null;
++        }
++
++        final String token = HexFormat.of().formatHex(TOKEN);
++        final String hook = "try{"
++                + "const __gS=c=>{if(!c||typeof c!==\"object\")return null;for(const v of Object.values(c)){"
++                + "if((Array.isArray(v)||v instanceof Uint8Array)&&v.length===256)return v}return null};"
++                + "const __gO=__gS(" + outCipher + "),__gI=__gS(" + inCipher + ");let __gW=null;"
++                + "for(const v of Object.values(this)){if(v&&typeof v===\"object\"){for(const x of Object.values(v)){"
++                + "if(typeof WebSocket!==\"undefined\"&&x instanceof WebSocket){__gW=x;break}}if(__gW)break}}"
++                + "if(__gO&&__gW&&__gW.readyState===1){const t=\"" + token + "\",m=\"GEARTH_CLJS_RC4\\0\","
++                + "b=new Uint8Array(49+256+(__gI?256:0));"
++                + "for(let k=0;k<16;k++)b[k]=m.charCodeAt(k);"
++                + "for(let k=0;k<32;k++)b[16+k]=parseInt(t.substr(k*2,2),16);"
++                + "b[48]=1|(__gI?2:0);"
++                + "for(let k=0;k<256;k++)b[49+k]=__gO[k]&255;"
++                + "if(__gI)for(let k=0;k<256;k++)b[305+k]=__gI[k]&255;"
++                + "__gW.send(b)}}catch(_e){}";
++
++        LOG.info("Classic HTML5: patched launcher (setEncryption({},{}))", outCipher, inCipher);
++        return (source.substring(0, insertAt) + hook + source.substring(insertAt)).getBytes(StandardCharsets.UTF_8);
++    }
++
++    /** True when the first EVA_WIRE packet in the buffer is one long hex string (an RSA block), optionally plus one bool. */
++    static boolean isRsaHexPacket(byte[] buffer, boolean withBool) {
++        if (buffer.length < 4 + 2 + 2 + MIN_RSA_HEX_LEN) {
++            return false;
++        }
++        final ByteBuffer b = ByteBuffer.wrap(buffer);
++        final int length = b.getInt();
++        if (length != buffer.length - 4) {
++            return false;
++        }
++        b.getShort(); // header id
++        final int stringLength = b.getShort() & 0xFFFF;
++        final int expected = 2 + 2 + stringLength + (withBool ? 1 : 0);
++        if (stringLength < MIN_RSA_HEX_LEN || expected != length) {
++            return false;
++        }
++        for (int i = 0; i < stringLength; i++) {
++            if (Character.digit(buffer[8 + i], 16) < 0) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    static RC4 rc4FromSbox(byte[] frame, int offset) {
++        final int[] state = new int[256];
++        for (int i = 0; i < 256; i++) {
++            state[i] = frame[offset + i] & 0xFF;
++        }
++        return new RC4(state, 0, 0);
++    }
++
++    static void skip(RC4 rc4, long bytes) {
++        long left = bytes;
++        while (left > 0) {
++            final int n = (int) Math.min(left, 65536);
++            rc4.cipher(new byte[n]);
++            left -= n;
++        }
++    }
++
++    public static class ClassicJsModifier implements NitroPacketModifier {
++
++        private RC4 outRead;
++        private RC4 outWrite;
++        private RC4 inRead;
++        private RC4 inWrite;
++        private boolean keysReady;
++
++        /** Client sent CompleteDiffieHandshake (RSA hex string). */
++        private boolean clientCompleteSent;
++        /** Server sent CompleteDiffieHandshake (RSA hex string + serverClientEncryption bool). */
++        private boolean serverCompleteSeen;
++        private boolean serverEncrypts;
++
++        /** Encrypted server bytes passed to the client unchanged before the key arrived. */
++        private long serverRawBeforeKey;
++        /** Of those, bytes not yet seen by gearthToClient (same thread, sent right away). */
++        private long pendingRawToClient;
++
++        /** No control frame came (unpatched or cached launcher): pass everything through. */
++        private boolean passthrough;
++
++        /** Diagnostic: log length + header of the first packets per stage (no payload). */
++        private static final int TRACE_LIMIT = 8;
++        private final int[] traceCount = new int[4];
++
++        private void trace(int stage, String name, byte[] buffer) {
++            if (traceCount[stage]++ >= TRACE_LIMIT) {
++                return;
++            }
++            if (buffer.length >= 6) {
++                final ByteBuffer b = ByteBuffer.wrap(buffer);
++                LOG.info("Classic HTML5 trace {} #{}: bytes={} len={} header={}", name, traceCount[stage],
++                        buffer.length, b.getInt(), b.getShort() & 0xFFFF);
++            } else {
++                LOG.info("Classic HTML5 trace {} #{}: bytes={}", name, traceCount[stage], buffer.length);
++            }
++        }
++
++        @Override
++        public synchronized void clientToGearth(NitroPacketEvent event) {
++            final byte[] buffer = event.buffer;
++
++            if (isControlFrame(buffer)) {
++                readControlFrame(buffer);
++                event.cancel = true;
++                return;
++            }
++
++            if (passthrough) {
++                event.bypass = true;
++                return;
++            }
++
++            if (keysReady) {
++                event.buffer = outRead.cipher(buffer);
++                trace(0, "client->gearth (decrypted)", event.buffer);
++                return;
++            }
++
++            trace(0, "client->gearth (plain)", buffer);
++            if (!clientCompleteSent && isRsaHexPacket(buffer, false)) {
++                clientCompleteSent = true;
++                return;
++            }
++
++            if (serverCompleteSeen) {
++                // The client already encrypts, but no key came: the launcher was not patched.
++                passthrough = true;
++                event.bypass = true;
++                LOG.warn("Classic HTML5: no RC4 sync frame from the client (cached or unpatched launcher?). "
++                        + "Passing traffic through without decoding. Clear the browser cache and reload.");
++            }
++        }
++
++        @Override
++        public synchronized void gearthToServer(NitroPacketEvent event) {
++            trace(1, "gearth->server (plain)", event.buffer);
++            if (!passthrough && keysReady) {
++                event.buffer = outWrite.cipher(event.buffer);
++            }
++        }
++
++        @Override
++        public synchronized void serverToGearth(NitroPacketEvent event) {
++            if (passthrough) {
++                event.bypass = true;
++                return;
++            }
++
++            if (keysReady) {
++                if (inRead != null) {
++                    event.buffer = inRead.cipher(event.buffer);
++                }
++                trace(2, "server->gearth", event.buffer);
++                return;
++            }
++
++            trace(2, "server->gearth (before key)", event.buffer);
++            if (clientCompleteSent && !serverCompleteSeen) {
++                // The server's CompleteDiffieHandshake can arrive split over websocket frames (seen: 256 + 265).
++                readServerComplete(event.buffer);
++                return;
++            }
++
++            if (serverCompleteSeen && serverEncrypts) {
++                // Encrypted before we know the key: forward unchanged and skip these bytes later.
++                serverRawBeforeKey += event.buffer.length;
++                pendingRawToClient += event.buffer.length;
++                event.bypass = true;
++            }
++        }
++
++        @Override
++        public synchronized void gearthToClient(NitroPacketEvent event) {
++            trace(3, "gearth->client", event.buffer);
++            if (pendingRawToClient > 0) {
++                pendingRawToClient -= event.buffer.length;
++                return;
++            }
++            if (!passthrough && keysReady && inWrite != null) {
++                event.buffer = inWrite.cipher(event.buffer);
++            }
++        }
++
++        private static final int MAX_HANDSHAKE_BYTES = 4096;
++        private final ByteArrayOutputStream serverHandshake = new ByteArrayOutputStream();
++
++        private void readServerComplete(byte[] frame) {
++            serverHandshake.writeBytes(frame);
++            final byte[] acc = serverHandshake.toByteArray();
++            if (acc.length < 4) {
++                return;
++            }
++            final int length = ByteBuffer.wrap(acc).getInt();
++            if (length < 0 || length > MAX_HANDSHAKE_BYTES) {
++                serverHandshake.reset();
++                return;
++            }
++            if (acc.length < 4 + length) {
++                return; // wait for the rest
++            }
++            serverHandshake.reset();
++            final byte[] first = Arrays.copyOf(acc, 4 + length);
++            if (!isRsaHexPacket(first, true)) {
++                return;
++            }
++            serverCompleteSeen = true;
++            serverEncrypts = first[first.length - 1] != 0;
++            LOG.info("Classic HTML5: handshake done, server-to-client encryption {}", serverEncrypts ? "on" : "off");
++            if (serverEncrypts && acc.length > first.length) {
++                LOG.warn("Classic HTML5: {} encrypted bytes shared a frame with the handshake; decoding may fail",
++                        acc.length - first.length);
++            }
++        }
++
++        private static boolean isControlFrame(byte[] buffer) {
++            return buffer.length >= CONTROL_HEADER_LEN + 256
++                    && Arrays.equals(buffer, 0, 16, CONTROL_MAGIC, 0, 16)
++                    && Arrays.equals(buffer, 16, 48, TOKEN, 0, 32);
++        }
++
++        private void readControlFrame(byte[] buffer) {
++            final boolean hasIn = (buffer[48] & 2) != 0;
++            final int expected = CONTROL_HEADER_LEN + 256 + (hasIn ? 256 : 0);
++            if (buffer.length != expected) {
++                LOG.warn("Classic HTML5: bad RC4 sync frame length {} (expected {})", buffer.length, expected);
++                return;
++            }
++
++            outRead = rc4FromSbox(buffer, CONTROL_HEADER_LEN);
++            outWrite = outRead.deepCopy();
++            if (hasIn) {
++                inRead = rc4FromSbox(buffer, CONTROL_HEADER_LEN + 256);
++                inWrite = inRead.deepCopy();
++                if (serverRawBeforeKey > 0) {
++                    skip(inRead, serverRawBeforeKey);
++                    skip(inWrite, serverRawBeforeKey);
++                    LOG.warn("Classic HTML5: {} encrypted server bytes passed before the key (not decoded)",
++                            serverRawBeforeKey);
++                }
++            } else {
++                inRead = null;
++                inWrite = null;
++            }
++            keysReady = true;
++            LOG.info("Classic HTML5: RC4 keys received (client-to-server{})", hasIn ? " and server-to-client" : " only");
++        }
++    }
++}

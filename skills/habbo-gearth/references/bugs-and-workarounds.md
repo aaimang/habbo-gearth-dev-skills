@@ -19,6 +19,7 @@ are in `launch-troubleshooting.md`.
 ## 1. Triage
 
 ```
+Official HTML5 client (Play in browser)?  ─> html5-classic-js.md section 7 + patch (2.7)
 Is G-Earth's window open?
 ├─ no (macOS) ─> .DS_Store FILE in Extensions/  (2.1)
 └─ yes
@@ -79,6 +80,25 @@ for them forever after a real G-Earth close. `fake_gearth.py` may not reproduce 
 don't wait for a repro: end the process with `logging.shutdown()` then `os._exit(code)`
 (template `exit_now()`). Java extensions can have the same leftover-process bug; extra
 copies of a `java -jar <Name>.jar` from earlier runs are safe to kill.
+
+**2.7 The official HTML5 client (Play in browser) never connects through G-Earth.** Black
+page, `Logged out ( /-3)` or `Maintenance break ( /-2)`, or the session drops right after
+the handshake. G-Earth 1.5.4-beta-29's Nitro mode has six separate problems with this
+client (http/1.1 hang on `www.habbo.*`, dropped `habbo-classic` subprotocol, RC4, a
+shared handshake flag, empty host, 2016 names). Use the local patch and read
+`html5-classic-js.md` section 7; workflow H in SKILL.md.
+
+**2.8 Habbo is broken in other browser profiles while G-Earth (Nitro) waits.** Nitro mode
+sets the **system** proxy, so every profile goes through G-Earth until the game connects
+(then G-Earth pauses it). Open other sessions before Connect or after the game connected.
+A black page with `POST /api/client/clientv2url` → 429 is Habbo's rate limit after many
+reloads: wait, don't loop.
+
+**2.9 Stopping G-Earth by pattern killed the wrong process / left extensions running.**
+`pgrep -f 'G-Earth'` also matches shells whose command line contains those words, and
+`ps -o comm` truncates long paths. Match the first argument ending in `/java` from
+`ps -axww -o pid=,args=` (`assets/gearth-classic-js-patch/stop-gearth.sh`). Killing G-Earth
+leaves its extension JVMs running with parent pid 1; stop them too before a restart.
 
 ## 3. Sending
 

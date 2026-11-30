@@ -38,7 +38,7 @@ not affiliated with or endorsed by Sulake Oy."
 |---|---|---|
 | `FLASH` | the official **AIR desktop client** (Habbo Launcher) and the old Flash client | Most extensions target this. Ids differ between Windows and macOS builds |
 | `UNITY` | old Unity client | Windows only in G-Earth; store compatibility value `Unity` |
-| `NITRO` | HTML5 client (retros) | `Nitro` in the store |
+| `NITRO` | HTML5 clients: Nitro retros, and the official **classic-js** client (habbo.com "Play in browser", 2026-11-30) | `Nitro` in the store. G-Earth reports hotel version `PRODUCTION-201611291003-338511768` for every Nitro connection. Official classic-js needs the local patch: `html5-classic-js.md` |
 | `SHOCKWAVE` | Habbo Origins | `Origins` in the store; different protocol (G-Earth uses its own mapping) |
 
 - `connection_info["client_type"]` (G-Python) tells you which one connected. Check it on
