@@ -1,0 +1,50 @@
+diff --git a/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java b/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java
+index 756d3c6..a39421a 100644
+--- a/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java
++++ b/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java
+@@ -342,7 +342,11 @@ public class HttpProxyServerHandler extends ChannelInboundHandlerAdapter {
+                                                                final Channel channel,
+                                                                final HttpRequest request) {
+         final WebSocketDecoderConfig decoderConfig = this.serverConfig.getWsDecoderConfig();
+-        final WebSocketServerHandshakerFactory wsFactory = new WebSocketServerHandshakerFactory(wsUrl, null, decoderConfig);
++        // Local patch: accept the subprotocols the browser asked for (for example "habbo-classic").
++        // With null, Netty answers the browser without Sec-WebSocket-Protocol, and the upstream
++        // handshake (which copies the browser's header) rejects the server's answer.
++        final WebSocketServerHandshakerFactory wsFactory =
++                new WebSocketServerHandshakerFactory(wsUrl, requestedSubprotocols(request), decoderConfig);
+         final WebSocketServerHandshaker handshaker = wsFactory.newHandshaker(request);
+         if (handshaker == null) {
+             WebSocketServerHandshakerFactory.sendUnsupportedVersionResponse(channel);
+@@ -353,6 +357,17 @@ public class HttpProxyServerHandler extends ChannelInboundHandlerAdapter {
+         return handshaker;
+     }
+ 
++    /**
++     * Returns the browser's Sec-WebSocket-Protocol values as one comma-separated list, or null.
++     *
++     * Local patch. Limit: the browser is told the first value it asked for, so a server that
++     * picks a different one from a longer list does not match.
++     */
++    private static String requestedSubprotocols(final HttpRequest request) {
++        final List<String> values = request.headers().getAll(HttpHeaderNames.SEC_WEBSOCKET_PROTOCOL);
++        return values.isEmpty() ? null : String.join(",", values);
++    }
++
+     private WebsocketProxyHandler handleWebsocketProxyHandshake(final Channel channel,
+                                                                 final RequestProto requestProto,
+                                                                 final HttpRequest httpRequest) {
+@@ -376,10 +391,13 @@ public class HttpProxyServerHandler extends ChannelInboundHandlerAdapter {
+             headers.remove("Sec-WebSocket-Extensions");
+ 
+             // Handle proxyee <-> server
++            // Local patch: expect the subprotocols the browser asked for. selectedSubprotocol() is
++            // only set when the 101 answer to the browser is built, which can run later on the
++            // channel's event loop, so here it can still be null.
+             wsHandler = new WebsocketProxyHandler(WebSocketClientHandshakerFactory.newHandshaker(
+                     URI.create(wsUrl),
+                     handshaker.version(),
+-                    handshaker.selectedSubprotocol(),
++                    requestedSubprotocols(httpRequest),
+                     this.serverConfig.getWsDecoderConfig().allowExtensions(),
+                     headers,
+                     this.serverConfig.getWsDecoderConfig().maxFramePayloadLength()));
