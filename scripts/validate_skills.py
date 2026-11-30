@@ -25,6 +25,7 @@ NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")  # agentskills.io: no leading/
 SELFTESTS = [
     ("habbo-gearth", ["scripts/habbo_packets.py", "selftest"], "selftest OK"),
     ("habbo-gearth", ["scripts/validate_store_entry.py", "--selftest"], "selftest OK"),
+    ("habbo-gearth", ["scripts/classic_js_map.py", "selftest"], "selftest OK"),
     ("habbo-wired-api", ["scripts/furni_ids.py"], "furni_ids: ok"),
     ("habbo-wired-api", ["scripts/level_upper.py"], "level_upper: ok"),
 ]
