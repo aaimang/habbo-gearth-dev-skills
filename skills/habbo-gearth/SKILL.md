@@ -1,13 +1,13 @@
 ---
 name: habbo-gearth
-description: Build, debug, test and publish G-Earth extensions for Habbo (G-Python, G-Node, Java, G-Rust, xabbo) and read or write Habbo packets. Covers the extension protocol, packet names vs ids (Sulek), HabboPackets layouts and the live AIR client's drift from them, packet safety / Developer mode, threading rules, in-client bubbles and popups, installing via command.txt, extensions that won't start on macOS (PATH, JAVA_HOME, JavaFX, Node), the .DS_Store crash, G-ExtensionStore submission rules, templates, scripts and prompts. Use whenever a task mentions G-Earth, G-Python, g_python, HPacket, Habbo packets, packet layouts or hex dumps, intercepting/blocking/injecting packets, send_to_client, NotificationDialog, a popup or notification in the client, a Habbo bot, Sulek, HabboPackets, G-ExtensionStore, extension.json, or a chat bot or room helper running through G-Earth, even if the user only says "my Habbo extension". For room variables over REST (the official WIRED Web API), use habbo-wired-api instead.
+description: Build, debug, test and publish G-Earth extensions for Habbo (G-Python, G-Node, Java, G-Rust, xabbo) and read or write Habbo packets. Covers the extension protocol, packet names vs ids (Sulek), HabboPackets layouts and the live AIR client's drift, packet safety, threading rules, in-client bubbles and popups, command.txt installs, extensions that won't start on macOS (PATH, JAVA_HOME, JavaFX, Node), the .DS_Store crash, the official HTML5 client (classic-js websocket, RC4, a G-Earth patch, packet maps), G-ExtensionStore rules, templates, scripts. Use whenever a task mentions G-Earth, G-Python, HPacket, Habbo packets, layouts or hex dumps, intercepting/blocking/injecting packets, send_to_client, NotificationDialog, a popup in the client, a Habbo bot, Habbo in the browser / HTML5 / Nitro mode, Sulek, HabboPackets, G-ExtensionStore, extension.json, or a chat bot or room helper in G-Earth, even if the user only says "my Habbo extension". For room variables over REST (official WIRED Web API), use habbo-wired-api.
 license: MIT
 compatibility: Agent Skills format (agentskills.io), e.g. Claude Code, Codex, Gemini CLI, Cursor. Scripts need Python 3.9+; G-Python development needs uv; packet lookups need network access (cached 7 days).
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   release: V1
-  updated: "2026-11-09"
-  verified-against: "G-Earth 1.5.4 (G-Realm moon), g-python 0.1.6, Habbo AIR MAC63 2026-10 builds, Java 21 / JavaFX 21 bundled runtime, Node 26, HabboPackets 2026-09, G-ExtensionStore repo/1.5.3"
+  updated: "2026-12-01"
+  verified-against: "G-Earth 1.5.4 (G-Realm moon), g-python 0.1.6, Habbo AIR MAC63 2026-10 builds, Java 21 / JavaFX 21 bundled runtime, Node 26, HabboPackets 2026-09, G-ExtensionStore repo/1.5.3, Habbo HTML5 classic-js builds 114 and 119 (2026-11-30)"
 ---
 
 # Habbo G-Earth extensions (V1)
@@ -54,6 +54,10 @@ Habbo client ──> G-Earth (proxy, holds each packet) ──> hotel
 G-Earth waits for the extension to answer every intercepted packet. Names (`Chat`) map
 to per-build header ids, delivered when the game connects. G-Earth drops sends of
 headers it hasn't seen yet unless Developer mode is on.
+
+Clients: the AIR desktop client (G-Earth `FLASH`), Origins (`SHOCKWAVE`), Nitro retros,
+and since 2026-11-30 the official HTML5 client ("classic-js", G-Earth `NITRO` + a local
+patch, workflow H). Same message names, different ids per client and build.
 
 ## Golden rules
 
@@ -153,6 +157,19 @@ user only, with Developer mode on (`references/client-ui.md`).
 3. Owner commands: block the user's own `Chat`/`Shout`/`Whisper` when the first word is
    the prefix, then queue the window. Escape any dynamic text in popups.
 
+### H. The official HTML5 client ("classic-js", Play in browser)
+Plain G-Earth 1.5.4-beta-29 cannot use it: black page, socket closed (`-2`/`-3`), or the
+session drops after the handshake. Read `references/html5-classic-js.md` first.
+1. Use the local patch in `assets/gearth-classic-js-patch/` (macOS): `./build.sh`, then
+   `./stop-gearth.sh && ./run-gearth-patched.sh`, Nitro → Connect, browser DevTools
+   "Disable cache", Play in browser. Never start the unpatched app from the Dock.
+2. Names: ids change every build and Sulek has none. Get a map, port it to the live build
+   (`scripts/classic_js_map.py fetch` / `port` / `check`), then `install --pin`.
+3. Check the log: `Added the Habbo websites to the proxy bypass list`, `patched launcher`,
+   `RC4 keys received`, and no `Fetching packet info` after `Nitro websocket connected`.
+4. In the client page, log websocket frames by length + header only (the SSO ticket
+   travels in one); never share tickets, tokens or patched launchers.
+
 ## Tools (stdlib Python 3.9+, run from anywhere)
 
 | Script | Use |
@@ -166,6 +183,7 @@ user only, with Developer mode on (`references/client-ui.md`).
 | `scripts/fake_gearth.py --run "<cmd with {port}>" --intercept '{out:Chat}{s:"!ping"}{i:0}{i:-1}'` | end-to-end test: handshake, intercept timing, sends, console, exit on close |
 | `scripts/scaffold.py --title ... --dest ...` | new project from `assets/gpython-template/` |
 | `scripts/validate_store_entry.py <folder> [--first-submission]` | G-ExtensionStore CI rules + review smells |
+| `scripts/classic_js_map.py fetch\|registry\|check\|port\|install --pin\|restore\|lookup` | HTML5 (classic-js) packet maps: download a build, read its registry, port names to a new build, install them into G-Earth's Nitro cache |
 
 Data is cached in `~/.cache/habbo-gearth/` for 7 days (`--refresh` to re-download).
 
@@ -184,7 +202,9 @@ Data is cached in `~/.cache/habbo-gearth/` for 7 days (`--refresh` to re-downloa
 | `references/frameworks.md` | choosing G-Python vs Java vs G-Node vs xabbo vs G-Rust |
 | `references/prompts.md` | ready-to-paste developer prompts; runtime system prompts for LLM chat features |
 | `references/repos.md` | links (checked), source files worth reading, the worked example |
+| `references/html5-classic-js.md` | the official HTML5 client: files, `habbo-classic` websocket, DH + RC4, message registry, packet maps, disconnect codes, the six G-Earth beta-29 problems and fixes, diagnosis |
 | `assets/gpython-template/` | the project template (protocol, guard, outbox, hotelui, app, installer, tests) |
+| `assets/gearth-classic-js-patch/` | local G-Earth 1.5.4-beta-29 patch (macOS) for the HTML5 client: patches, build/run/stop scripts, Java self-tests |
 
 ## Definition of done (extension change)
 
@@ -206,6 +226,6 @@ with secrets; ask before committing or pushing on someone's behalf.
 
 ## Versioning of this skill
 
-V1 (1.1.0, 2026-10-19). Changes are logged in `CHANGELOG.md`. When a fact here is
+V1 (1.3.0, 2026-12-01). Changes are logged in `CHANGELOG.md`. When a fact here is
 contradicted by a live capture or newer source, the capture wins: fix the reference,
 note the build and date, and bump the version.

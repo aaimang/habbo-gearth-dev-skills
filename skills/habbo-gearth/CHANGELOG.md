@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.3.0, 2026-12-01
+
+- New `references/html5-classic-js.md`: the official HTML5 client ("classic-js", habbo.com
+  Play in browser since 2026-11-30). CDN files and `.hab` modules, the `habbo-classic`
+  websocket subprotocol, the DH + RSA handshake and RC4 (whole packets, split frames,
+  `serverClientEncryption` off on habbo.com), the `this.composers/events[ID]` registry
+  (JS literals like `4e3`), packet maps and porting, G-Earth's Nitro names cache and its
+  5-minute refresh, client disconnect codes (`-3`, `-2`), the six problems of G-Earth
+  1.5.4-beta-29 with this client and their fixes, a diagnosis list and an in-page
+  websocket logger that never logs payloads. Checked on builds 114 and 119.
+- New `scripts/classic_js_map.py` (stdlib, 3.9+): `fetch`, `registry`, `check`, `port`
+  (aligns two builds by registry order and masked class bodies, graded), `install --pin`,
+  `restore`, `lookup`, `selftest` (run by `validate_skills.py`).
+- New `assets/gearth-classic-js-patch/`: local G-Earth 1.5.4-beta-29 patch for macOS
+  (subprotocol forwarding, RC4 S-box sync through the patched launcher, per-connection
+  handshake tracking, real host for extensions, automatic `www.habbo.*` bypass), with
+  `build.sh` (clones the pinned sources and applies the patches), run/stop scripts and
+  Java self-tests. RC4 sync idea from Tear1338/G-Earth-Rust (MIT).
+- `bugs-and-workarounds.md`: 2.7 (HTML5 client and G-Earth), 2.8 (system proxy covers
+  every browser profile; `clientv2url` 429), 2.9 (killing G-Earth by pattern), triage line.
+- `gearth-runtime.md`, `packets.md`, `repos.md`: classic-js rows and source links.
+- `SKILL.md`: workflow H, client note in the mental model, tools row, reference map,
+  description.
+
 ## 1.2.0, 2026-11-09
 
 - New `references/launch-troubleshooting.md`: why an extension (Python, Node or Java)

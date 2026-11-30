@@ -17,6 +17,8 @@ installed.
 | G-Rust parsers | https://github.com/G-Realm/G-Rust `src/extension/parsers/{incoming,outgoing,subparsers}.rs` | the source of HabboPackets; `src/protocol/vars/legacy.rs` explains LegacyId/LegacyDouble |
 | xabbo core | https://github.com/xabbo/core | independent C# parsers and game state |
 | Nitro renderer | https://github.com/billsonnn/nitro-renderer | HTML5 client parsers (`FloodControlParser`, `RoomUnitChatParser`, 100-char limit) |
+| Official HTML5 (classic-js) launcher | `https://images.habbo.com/habbo-clients/classic-js/prod/<rev>/habbo-air/HabboAirLauncher.browser.js` | the whole client; message registry, handshake, disconnect codes (checked 2026-12-01) |
+| Sulek classic variants | `https://api.sulek.dev/releases?variant=classic-windows` (also `classic-osx`; `/variants` lists all) | lists classic-js builds; no packets yet (2026-12-01) |
 
 ## G-Earth
 
@@ -35,6 +37,11 @@ installed.
 | https://github.com/sirjonasxx/G-Earth | original repo (older links) |
 | https://github.com/sirjonasxx/G-Earth-template-extensions | Java extension templates (2021) |
 | https://github.com/sirjonasxx/G-Mem | RC4 key extractors for Flash (2022) |
+| `.../protocol/connection/proxy/nitro/http/NitroHttpProxyIntercept.java`, `.../nitro/websocket/NitroWebsocketHandler.java` | how Nitro mode finds a game websocket (first frame header 4000), the handshake flag, the empty host |
+| `.../services/nitro/hotels/HabboSK.java`, `HabboCity.java` | per-hotel `NitroPacketModifier` examples (RC4, AES); template for the classic-js hotel |
+| `.../protocol/connection/proxy/nitro/os/macos/NitroMacOS.java`, `src/main/native/macos/gearth-helper-proxy.c` | root CA install, system proxy through the root helper, fixed bypass list |
+| https://github.com/UnfamiliarLegacy/proxyee (commit `eaefa42`) | the proxyee fork G-Earth pins (`deps/Proxyee`); `HttpProxyServerHandler` websocket handshake |
+| https://github.com/Tear1338/G-Earth-Rust | Rust port of beta-29; `src/classic_js.rs` has the RC4 S-box sync idea for classic-js (MIT) |
 
 ## Frameworks
 

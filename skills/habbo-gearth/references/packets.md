@@ -65,7 +65,8 @@ structure (see `habbo_packets.py template Name`), `x?` optional (may be absent a
 | G-Rust `src/extension/parsers/{incoming,outgoing,subparsers}.rs` | the source HabboPackets is generated from; readable Rust structs | as above; read it for custom parsers |
 | xabbo/core (C#) | independent parsers, game state | good second opinion; also documents the old layouts |
 | G-Earth `G-Earth-Api/.../parsers/` and G-Python `hparsers.py` | a few parsers (`HEntity`, `HEntityUpdate`) | documented layouts; G-Python reads strings as Latin-1 |
-| Nitro (`billsonnn/nitro-renderer`) | parsers for the HTML5 client | same message names; layouts usually match AIR |
+| Nitro (`billsonnn/nitro-renderer`) | parsers for the Nitro (retro) HTML5 client | same message names; layouts usually match AIR |
+| Official classic-js launcher | `this.composers[ID]` / `this.events[ID]` registry in `HabboAirLauncher.browser.js` | ids per build, no Sulek data; maps and porting in `html5-classic-js.md`, `scripts/classic_js_map.py` |
 | **A live capture** (G-Earth logger, your own `bad-packets/*.hex`) | the truth for your build | always wins |
 
 Two HabboPackets traps found while building this skill:
