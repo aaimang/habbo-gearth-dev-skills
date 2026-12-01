@@ -16,6 +16,7 @@ stable session, client-to-server packets decoded and re-encrypted, extensions ge
 | File | Change |
 |---|---|
 | proxyee `HttpProxyServerHandler` | Forward the browser's `Sec-WebSocket-Protocol` (`habbo-classic`) on both sides |
+| proxyee `HttpProxyClientHandler` | When the hotel side of a websocket closes without a close frame (maintenance break), close the browser side too, so G-Earth reports the disconnect |
 | `NitroHttpProxyIntercept` | Rewrite `HabboAirLauncher.browser.js` (RC4 S-box sync hook in `setEncryption`, `no-store`, no 304); track the upstream websocket handshake per connection |
 | `HabboClassicJs` (new) | Nitro hotel for `game-*.habbo.*`: drop the control frame, decrypt and re-encrypt with separate read/write RC4 per direction, pass-through fallback |
 | `NitroHotelManager` | Register `HabboClassicJs` |
@@ -48,6 +49,9 @@ J=/Applications/G-Earth.app/Contents/Resources/Java; CP="build/gearth-classic-js
   holds the run's token) it also patches the launcher and writes `patched-launcher.js`
   (check with `node --check`) and `hook-harness.js` (run with `node`).
 - The test JVM may create `logs/` in the current folder (G-Earth's logger); it is gitignored.
+- `WsServerCloseTest`: a local websocket server drops TCP without a close frame; the
+  proxy must report the close (`onWebsocketClose`) and close the client side. Run with
+  `java -cp "build/test:$CP" WsServerCloseTest`.
 - `BypassParseCheck`: reads your network services and bypass lists. Changes nothing.
 
 ## Run
@@ -63,7 +67,8 @@ J=/Applications/G-Earth.app/Contents/Resources/Java; CP="build/gearth-classic-js
 3. In the browser: DevTools → Network → **Disable cache** (keep DevTools open), then
    **Play in browser**. The log shows `Classic HTML5: patched launcher` and
    `RC4 keys received`.
-4. After the game disconnects, click **Connect** again before you reload.
+4. After the game disconnects (also after a maintenance break), G-Earth logs
+   `Websocket disconnected`. Click **Connect** again before you reload.
 
 Do not start G-Earth from the Dock or Finder: that runs the unpatched app.
 
