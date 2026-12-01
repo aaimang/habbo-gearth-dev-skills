@@ -1,3 +1,30 @@
+diff --git a/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyClientHandler.java b/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyClientHandler.java
+index 02c862c..12f7d08 100644
+--- a/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyClientHandler.java
++++ b/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyClientHandler.java
+@@ -64,6 +64,22 @@ public class HttpProxyClientHandler extends ChannelInboundHandlerAdapter {
+         }
+     }
+ 
++    /**
++     * Local patch: when the server side of a websocket closes without a close frame
++     * (for example a hotel maintenance break drops the TCP connection), close the
++     * browser side too. HttpProxyServerHandler.channelUnregistered then calls
++     * websocketClose(), so G-Earth reports the disconnect. Plain HTTP is not changed.
++     */
++    @Override
++    public void channelInactive(ChannelHandlerContext ctx) throws Exception {
++        HttpProxyServerHandler serverHandler = (HttpProxyServerHandler) clientChannel.pipeline().get("serverHandle");
++        if (clientChannel.isOpen() && serverHandler != null && serverHandler.getRequestProto() != null
++                && serverHandler.getRequestProto().getWebsocketUrl() != null) {
++            clientChannel.close();
++        }
++        super.channelInactive(ctx);
++    }
++
+     @Override
+     public void channelUnregistered(ChannelHandlerContext ctx) throws Exception {
+         ctx.channel().close();
 diff --git a/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java b/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java
 index 756d3c6..a39421a 100644
 --- a/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java

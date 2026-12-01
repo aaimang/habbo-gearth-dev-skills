@@ -40,7 +40,8 @@ git -C "$WORK/proxyee" apply "$HERE/patches/proxyee-subprotocol.patch"
 
 echo "3/4 Compiling (--release 21)"
 "$JAVAC" --release 21 -nowarn -cp "$JAVA_DIR/libs/*" -d "$CLASSES" \
-  "$WORK/proxyee/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java"
+  "$WORK/proxyee/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyServerHandler.java" \
+  "$WORK/proxyee/src/main/java/com/github/monkeywie/proxyee/handler/HttpProxyClientHandler.java"
 SRC="$WORK/G-Earth/G-Earth/src/main/java"
 "$JAVAC" --release 21 -nowarn -cp "$CLASSES:$JAVA_DIR/G-Earth-runnable.jar:$JAVA_DIR/libs/*" -d "$CLASSES" \
   "$SRC/gearth/app/services/nitro/hotels/HabboClassicJs.java" \

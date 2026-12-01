@@ -143,6 +143,7 @@ frame is a plain packet with header 4000, or whose URL is in its hotel list or `
 | 4 | Sometimes black screen, `-3` after ~30 s, first packets "sent" before `Websocket handshake completed` | Any other websocket in the browser (streaming sites) sets the handler's `isHandshakeComplete`, so the game's first frames go out before its own upstream handshake and are lost | Track the upstream handshake per connection |
 | 5 | G-Presets / Robosort throw `StringIndexOutOfBoundsException: Range [5, 7)` on connect | They read the hotel code with `host.substring(5, 7)` (`game-us...` gives `us`); Nitro reports host `""` | Report `game-xx.habbo.xx:30001` as host and port |
 | 6 | Wrong packet names | Nitro uses Sulek's 2016 map for every hotel | Install a classic-js map (section 5) |
+| 7 | After a maintenance break (or any server-side drop) G-Earth stays "connected": extension sends fail with `Nitro netty channel is closed, cannot send data`, no `Websocket disconnected` line | The hotel drops TCP without a close frame. Proxyee's upstream handler closes only its own channel; the browser side and `onWebsocketClose` never run | When the upstream channel of a websocket goes inactive, close the browser side too (`HttpProxyClientHandler.channelInactive`) |
 
 Other behaviour to know:
 
