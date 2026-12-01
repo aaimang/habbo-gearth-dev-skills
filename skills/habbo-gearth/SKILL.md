@@ -202,7 +202,7 @@ Data is cached in `~/.cache/habbo-gearth/` for 7 days (`--refresh` to re-downloa
 | `references/frameworks.md` | choosing G-Python vs Java vs G-Node vs xabbo vs G-Rust |
 | `references/prompts.md` | ready-to-paste developer prompts; runtime system prompts for LLM chat features |
 | `references/repos.md` | links (checked), source files worth reading, the worked example |
-| `references/html5-classic-js.md` | the official HTML5 client: files, `habbo-classic` websocket, DH + RC4, message registry, packet maps, disconnect codes, the six G-Earth beta-29 problems and fixes, diagnosis |
+| `references/html5-classic-js.md` | the official HTML5 client: files, `habbo-classic` websocket, DH + RC4, message registry, packet maps, disconnect codes, the seven G-Earth beta-29 problems and fixes, diagnosis |
 | `assets/gpython-template/` | the project template (protocol, guard, outbox, hotelui, app, installer, tests) |
 | `assets/gearth-classic-js-patch/` | local G-Earth 1.5.4-beta-29 patch (macOS) for the HTML5 client: patches, build/run/stop scripts, Java self-tests |
 

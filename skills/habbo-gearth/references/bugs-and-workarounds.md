@@ -83,9 +83,10 @@ copies of a `java -jar <Name>.jar` from earlier runs are safe to kill.
 
 **2.7 The official HTML5 client (Play in browser) never connects through G-Earth.** Black
 page, `Logged out ( /-3)` or `Maintenance break ( /-2)`, or the session drops right after
-the handshake. G-Earth 1.5.4-beta-29's Nitro mode has six separate problems with this
+the handshake. G-Earth 1.5.4-beta-29's Nitro mode has seven separate problems with this
 client (http/1.1 hang on `www.habbo.*`, dropped `habbo-classic` subprotocol, RC4, a
-shared handshake flag, empty host, 2016 names). Use the local patch and read
+shared handshake flag, empty host, 2016 names, a server-side drop that is never
+reported). Use the local patch and read
 `html5-classic-js.md` section 7; workflow H in SKILL.md.
 
 **2.8 Habbo is broken in other browser profiles while G-Earth (Nitro) waits.** Nitro mode

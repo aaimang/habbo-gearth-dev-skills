@@ -18,6 +18,9 @@
   handshake tracking, real host for extensions, automatic `www.habbo.*` bypass), with
   `build.sh` (clones the pinned sources and applies the patches), run/stop scripts and
   Java self-tests. RC4 sync idea from Tear1338/G-Earth-Rust (MIT).
+- Patch: G-Earth now reports a server-side disconnect (maintenance break: TCP dropped
+  without a close frame). Before, it stayed "connected" and dropped extension sends with
+  `Nitro netty channel is closed`. New `WsServerCloseTest`.
 - `bugs-and-workarounds.md`: 2.7 (HTML5 client and G-Earth), 2.8 (system proxy covers
   every browser profile; `clientv2url` 429), 2.9 (killing G-Earth by pattern), triage line.
 - `gearth-runtime.md`, `packets.md`, `repos.md`: classic-js rows and source links.
