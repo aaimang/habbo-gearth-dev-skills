@@ -161,10 +161,12 @@ user only, with Developer mode on (`references/client-ui.md`).
 Plain G-Earth 1.5.4-beta-29 cannot use it: black page, socket closed (`-2`/`-3`), or the
 session drops after the handshake. Read `references/html5-classic-js.md` first.
 1. Use the local patch in `assets/gearth-classic-js-patch/` (macOS): `./build.sh`, then
-   `./stop-gearth.sh && ./run-gearth-patched.sh`, Nitro → Connect, browser DevTools
-   "Disable cache", Play in browser. Never start the unpatched app from the Dock.
+   `./stop-gearth.sh && ./run-gearth-patched.sh`, Nitro → Connect, Play in browser (keep
+   the browser cache on; "Disable cache" only if `patched launcher` is missing). Never
+   start the unpatched app from the Dock.
 2. Names: ids change every build and Sulek has none. Get a map, port it to the live build
-   (`scripts/classic_js_map.py fetch` / `port` / `check`), then `install --pin`.
+   (`scripts/classic_js_map.py fetch` / `port` / `check`), then `install --pin`. Re-port
+   after every Habbo update: a stale map fails silently.
 3. Check the log: `Added the Habbo websites to the proxy bypass list`, `patched launcher`,
    `RC4 keys received`, and no `Fetching packet info` after `Nitro websocket connected`.
 4. In the client page, log websocket frames by length + header only (the SSO ticket

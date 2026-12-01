@@ -1,7 +1,8 @@
 # The official HTML5 client ("classic-js") and G-Earth
 
-Facts from live captures on habbo.com, client builds `114_classic-js-a1a5852f502f` and
-`119_classic-js-1cffb05d3688` (2026-11-30 / 2026-12-01), with G-Earth 1.5.4-beta-29 on macOS.
+Facts from live captures on habbo.com, client builds `114_classic-js-a1a5852f502f`,
+`119_classic-js-1cffb05d3688` and `122_classic-js-b82a560583df` (2026-11-30 / 2026-12-01),
+with G-Earth 1.5.4-beta-29 on macOS.
 Treat ids as per-build: they changed between every build seen.
 
 ## 1. What it is
@@ -11,7 +12,9 @@ Treat ids as per-build: they changed between every build seen.
   2026-12-02. Website button **Play in browser**; the launcher's **Try beta client** opens it
   too. The downloadable AIR client stays available.
 - Build ids look like `NNN_classic-js-<12 hex>`. The build changed five times in five days
-  (114 to 119). This is the `version` string in `ClientHello`.
+  (114 to 119), then to 122 on 2026-12-01 (after a maintenance break). This is the
+  `version` string in `ClientHello`. Find the live build in the client iframe: its resource
+  list loads `.../classic-js/prod/<rev>/habbo-air/HabboAirLauncher.browser.js`.
 - Same protocol family as AIR (EVA_WIRE framing, same message names), but **new header
   ids per build** and a Diffie-Hellman + RC4 handshake like AIR.
 - Sulek (`api.sulek.dev/releases?variant=classic-windows` / `classic-osx`) lists the builds
@@ -31,8 +34,15 @@ Treat ids as per-build: they changed between every build seen.
 
 - The page config holds the SSO ticket. Never log, print or share it.
 - The launcher script has no `Cache-Control`; Chrome may reuse a cached copy without asking
-  the network. A proxy that patches it must strip revalidation headers and the browser
-  should run with DevTools **Disable cache**.
+  the network. A proxy that patches it must strip revalidation headers and send
+  `no-store` (the local patch does both). Then the browser cache can stay **on**: checked
+  on build 122, the log still showed `patched launcher`. Use DevTools **Disable cache**
+  only when that line is missing. Keep the cache on otherwise: the game data below is slow.
+- After login the client downloads `www.habbo.com/gamedata/` files (`external_flash_texts`
+  1.1 MB, `productdata_json`, `figuredata_json`, `external_variables`) and sends nothing
+  until the texts arrive. On 2026-12-01, after the update, they took 16 to 64 s, and the
+  server dropped the session with `-3` about 60 s after login. The URLs have hash names,
+  so a cached copy is safe and skips the wait.
 - The game server answers the websocket upgrade over HTTP/1.1 (no ALPN `h2`). Without the
   `habbo-classic` subprotocol the upgrade still succeeds, but the server closes the socket
   with reason `Bye` after the first message.
@@ -71,7 +81,9 @@ this.composers[3279]=xH, this.composers[3029]=yH, ...   // outgoing
 this.events[3211]=...,  this.events[769]=..., ...        // incoming
 ```
 
-- Build 114: 603 composers, 622 events. Build 119: 620 composers, 638 events.
+- Build 114: 603 composers, 622 events. Build 119: 620 composers, 638 events. Build 122:
+  the same counts as 119, but 570 of 575 mapped ids changed. Same counts never mean the
+  same ids.
 - Round ids are JS number literals: `this.composers[4e3]=gH` is `ClientHello` (4000),
   `this.events[4e3]=fc` is `DisconnectReason`, `[1e3]`, `[2e3]` also occur. A pattern that
   only accepts digits misses them.
@@ -79,6 +91,10 @@ this.events[3211]=...,  this.events[769]=..., ...        // incoming
   carry over between builds. Registry order and class bodies mostly do.
 - Live order after login (build 119): out `2525` VersionCheck, `3781` UniqueID, `1645`
   SSOTicket; in `2795` AuthenticationOK, `3672` AvatarEffects, `1257` NavigatorSettings.
+- Build 122: out `4000` ClientHello, `2111` InitDiffieHandshake, `2751`
+  CompleteDiffieHandshake, `820` VersionCheck, `2190` UniqueID, `790` SSOTicket; in `1514`
+  InitDiffieHandshakeEvent, `2947` CompleteDiffieHandshakeEvent, `1349` AuthenticationOK,
+  `2592` AvatarEffects, `1615` NavigatorSettings. These matched the ported map one by one.
 
 ## 5. Packet maps (names for the HTML5 ids)
 
@@ -112,7 +128,37 @@ writes the map and sets the file's modified time to 2100, so G-Earth keeps it; `
 puts the backup back. While pinned, Nitro retro hotels get these names too.
 
 Proof that G-Earth used the file: no `Fetching packet info from https://api.sulek.dev/...`
-line after `Nitro websocket connected`, and the file is unchanged.
+line after `Nitro websocket connected`, and the file is unchanged. G-Earth reads the file
+again at every connect (no in-memory copy), so a new map needs only Connect + reload, not a
+G-Earth restart. It uses only `id` and `name` (suffixes `MessageEvent` / `MessageComposer`
+removed); the other fields are for you.
+
+### After a client update
+
+A stale map fails **silently**: the client works, G-Earth works, but every name points at
+the wrong id. Name-based extensions then hear nothing (a bot stays on "waiting for the
+hotel") or, worse, parse and send the wrong packets. After every Habbo update or maintenance
+break:
+
+1. Read the live build (section 1) and compare it with the installed map
+   (`classicJsMapRevision` in the cache file).
+2. Port and check (rough times: two ~9.8 MB downloads, a few seconds to port):
+
+```bash
+python3 scripts/classic_js_map.py fetch OLD_REV -o old
+python3 scripts/classic_js_map.py fetch NEW_REV -o new
+python3 scripts/classic_js_map.py port OLD_MAP.json old/*.js new/*.js -o NEW_REV.json
+python3 scripts/classic_js_map.py check NEW_REV.json new/*.js
+python3 scripts/classic_js_map.py install NEW_REV.json --pin
+```
+
+3. Look at the `changed`, `ordered-anchored` and `uncertain` rows before an extension
+   relies on them. 119 → 122: 337 `unique`, 234 `ordered`, 1 `ordered-anchored`
+   (`ObjectRemoveMultiple`), 3 `changed` (`ClientHello`, `ItemAdd`, `ItemRemoveMultiple`),
+   0 ids unknown to the registry.
+4. Click Connect, reload the client, and compare the first ids of the `Classic HTML5 trace`
+   lines with the map (the login order above).
+5. Also check that the launcher still has `setEncryption(a,b){` and `habbo-classic`.
 
 ## 6. Disconnect reasons shown by the client
 
@@ -185,7 +231,15 @@ also work but is far more code; the S-box sync needs no crypto at all.
 4. Websocket through the proxy:
    `curl -si --http1.1 -x http://127.0.0.1:<port> -k -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Sec-WebSocket-Protocol: habbo-classic' https://game-us.habbo.com:30001/websocket`
    must answer `101` **with** `sec-websocket-protocol: habbo-classic`.
-5. Inside the page: Chrome's network list does not show websocket frames to most tools.
+5. `-3` about 60 s after login, and the client sends nothing after `SSOTicket`: look at
+   the slow game data (section 2), not at G-Earth. In the client iframe:
+   `performance.getEntriesByType("resource").filter(e => e.duration > 3000)`. Compare with
+   another host (`curl -o /dev/null -w '%{time_total}' https://images.habbo.com/...`).
+   `curl` to `www.habbo.com` gets `463` (bot block), so time it from the page.
+6. An extension stays silent while the client works: check the build against the
+   installed map first ("After a client update"). Then stop the extension and connect
+   again: if the session still fails, the extension is not the cause.
+7. Inside the page: Chrome's network list does not show websocket frames to most tools.
    Wrap `WebSocket` in the client iframe (same origin) before it connects and log only the
    URL without query, open/close codes and the first 6 bytes of each frame (length +
    header). Never log payloads: the SSO ticket travels in one.
