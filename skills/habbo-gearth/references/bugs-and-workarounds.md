@@ -20,6 +20,7 @@ are in `launch-troubleshooting.md`.
 
 ```
 Official HTML5 client (Play in browser)?  ─> html5-classic-js.md section 7 + patch (2.7)
+  extensions silent after an update? map is stale (2.10); -3 after ~60 s? slow gamedata (2.11)
 Is G-Earth's window open?
 ├─ no (macOS) ─> .DS_Store FILE in Extensions/  (2.1)
 └─ yes
@@ -100,6 +101,17 @@ reloads: wait, don't loop.
 `ps -o comm` truncates long paths. Match the first argument ending in `/java` from
 `ps -axww -o pid=,args=` (`assets/gearth-classic-js-patch/stop-gearth.sh`). Killing G-Earth
 leaves its extension JVMs running with parent pid 1; stop them too before a restart.
+
+**2.10 After a Habbo update, HTML5 extensions hear nothing ("waiting for the hotel").**
+The installed classic-js map is for the old build: G-Earth and the client still work,
+but every name maps to a wrong id (570 of 575 ids changed from 119 to 122). Port the map
+to the live build and install it (`html5-classic-js.md`, "After a client update"), then
+Connect and reload. No G-Earth restart is needed.
+
+**2.11 HTML5 client: `Logged out ( /-3)` about 60 s after every login.** The client waits
+for `www.habbo.com/gamedata/` files and sends nothing; when that server is slow (after an
+update) the hotel drops the session. Not G-Earth, not an extension. Keep the browser cache
+on (the patch keeps the launcher fresh), wait 10 to 15 minutes, do not reload in a loop.
 
 ## 3. Sending
 

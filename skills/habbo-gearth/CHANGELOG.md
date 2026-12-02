@@ -21,6 +21,12 @@
 - Patch: G-Earth now reports a server-side disconnect (maintenance break: TCP dropped
   without a close frame). Before, it stayed "connected" and dropped extension sends with
   `Nitro netty channel is closed`. New `WsServerCloseTest`.
+- Client build 122 (2026-12-01): `html5-classic-js.md` has its login ids and port result
+  (570 of 575 ids changed, same registry size), a procedure for client updates (a stale
+  map fails silently), the slow `www.habbo.com/gamedata` downloads that cause `-3` about
+  60 s after login, and why the browser cache can stay on with the patch.
+  `bugs-and-workarounds.md` 2.10, 2.11 and the triage line; workflow H and the patch
+  README no longer ask for "Disable cache".
 - `bugs-and-workarounds.md`: 2.7 (HTML5 client and G-Earth), 2.8 (system proxy covers
   every browser profile; `clientv2url` 429), 2.9 (killing G-Earth by pattern), triage line.
 - `gearth-runtime.md`, `packets.md`, `repos.md`: classic-js rows and source links.

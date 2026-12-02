@@ -8,8 +8,10 @@ RC4-encrypted traffic. The app bundle is not changed: the patched classes load f
 
 > G-Earth breaks the game's Terms of Service. Use this on your own account, for local use.
 
-Tested 2026-12-01 on habbo.com, client `119_classic-js-1cffb05d3688`: login, hotel view,
-stable session, client-to-server packets decoded and re-encrypted, extensions get the host.
+Tested 2026-12-01 on habbo.com, clients `119_classic-js-1cffb05d3688` and
+`122_classic-js-b82a560583df`: login, hotel view, stable session, client-to-server packets
+decoded and re-encrypted, extensions get the host. Build 122 needed no patch change, only a
+new packet map.
 
 ## What it changes
 
@@ -64,9 +66,10 @@ J=/Applications/G-Earth.app/Contents/Resources/Java; CP="build/gearth-classic-js
    orphaned ones. `--dry-run` only lists them. It matches only `java` executables.
 2. In G-Earth select **Nitro**, click **Connect**. The log shows
    `Added the Habbo websites to the proxy bypass list`.
-3. In the browser: DevTools → Network → **Disable cache** (keep DevTools open), then
-   **Play in browser**. The log shows `Classic HTML5: patched launcher` and
-   `RC4 keys received`.
+3. In the browser click **Play in browser**. The log shows
+   `Classic HTML5: patched launcher` and `RC4 keys received`. Keep the browser cache on:
+   the game data is slow to download. Only if `patched launcher` is missing, turn on
+   DevTools → Network → **Disable cache** (keep DevTools open) and reload.
 4. After the game disconnects (also after a maintenance break), G-Earth logs
    `Websocket disconnected`. Click **Connect** again before you reload.
 
